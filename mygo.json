@@ -1,0 +1,11 @@
+{
+  "name": "jlauncher",
+  "slug": "jlauncher",
+  "identifier": "app.jixian.launcher",
+  "version": "1.0.0",
+  "copyright": "© 2026 极限启动器",
+  "out": "build",
+  "windows": {
+    "displayName": "极限启动器"
+  }
+}

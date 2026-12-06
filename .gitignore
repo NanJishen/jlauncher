@@ -1,0 +1,21 @@
+# 构建产物
+build/
+dist/
+*.exe
+*.zip
+
+# 个人配置：含本机的软件路径和盘符，仓库里只放 config.example.json
+/config.json
+
+# 密钥与证书 —— 绝对不要提交
+mygo-update.key
+*.pfx
+*.p12
+.env
+.env.*
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,366 @@
+package main
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// headerH 分类栏占用的高度（含它与内容之间的间距）；分类栏隐藏时为 0。
+func (a *launcher) headerH() int {
+	if a.showCats {
+		return tabBarH + barGap
+	}
+	return 0
+}
+
+// floatSearchInset 分类栏隐藏时，搜索框没有地方放，改为浮在内容区顶部；
+// 此时搜索结果列表要往下让出这一块（搜索框高度 + 间距）。分类栏显示时为 0。
+func (a *launcher) floatSearchInset() int {
+	if a.showCats {
+		return 0
+	}
+	return tabBarH + floatSearchGap
+}
+
+// layout 计算内容区高度、搜索结果最多显示几条和窗口大小，返回窗口的宽和高。
+func (a *launcher) layout() (int, int) {
+	cols := a.cfg.Window.Columns
+	rows := gridRows(a.cfg.Categories, cols, a.cfg.Window.Rows)
+
+	a.contentH = rows * rowHeight
+	a.maxResults = (a.contentH - a.floatSearchInset()) / (resultH + resultGap) // 搜索结果显示在内容区，替换网格
+
+	// 宽：列数 × 单元宽 + 左右内边距 pad；高：上下内边距 padV + （分类栏 + 间距）+ 内容。
+	w := cols*(btnW+2*btnMargin) + 2*pad
+	h := 2*padV + a.headerH() + a.contentH
+	a.winW, a.winH = w, h
+	return w, h
+}
+
+// gridRows 返回窗口内容区的行数。配置 rows 是最少行数；如果任一分类项目更多，
+// 则自动扩展到能容纳最多项目的行数，避免内容被裁切。
+func gridRows(categories []*Category, cols, minRows int) int {
+	if cols < 1 {
+		cols = 1
+	}
+	if minRows < 1 {
+		minRows = 1
+	}
+	rows := minRows
+	for _, c := range categories {
+		if c == nil {
+			continue
+		}
+		r := (len(c.Items) + cols - 1) / cols
+		if r > rows {
+			rows = r
+		}
+	}
+	return rows
+}
+
+// ---------------------------------------------------------------
+// 显示 / 隐藏
+// ---------------------------------------------------------------
+
+// view 构建整个界面：键盘焦点元素、分类栏、网格（或搜索结果）、浮动搜索框和子菜单浮层。
+func (a *launcher) view(c *ui.Context) {
+	c.Root().Background(colWindow)
+
+	// 切换分类（点标签或滚轮）：回到初始的浏览状态（清空搜索、选择，收起子菜单）
+	if a.tab != a.lastTab {
+		a.lastTab = a.tab
+		a.resetSearch()
+	}
+	searching := a.searching()
+
+	// 窗口级快捷键。键盘焦点平时在 catcher 上，回车、方向键由它的输入处理直接处理；
+	// 焦点不在那里时（例如刚拖动过窗口）靠下面的窗口级快捷键兜底。两条路径不会同时触发。
+	if c.Shortcut(ui.Alt, ui.KeyEnter) { // Alt+Enter：打开所在目录（activate 内部会对重复触发去重）
+		a.activate(true)
+	}
+	if !c.FocusTakesText() {
+		if c.Shortcut(ui.Ctrl, ui.KeyF) { // Ctrl+F：显示搜索框并聚焦（平时搜索框是隐藏的）
+			a.openSearch()
+		}
+		if a.searchOpen && c.Shortcut(0, ui.KeyEscape) { // 搜索框已显示但没有焦点：Esc 先收起它
+			a.searchOpen = false
+			a.query, a.results, a.sel = "", nil, 0
+			a.session++
+		}
+		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyEnter} {
+			if c.Shortcut(0, key) {
+				a.navKey(key)
+			}
+		}
+	}
+
+	root := ui.Column(c).Fill().Padding(pad).Gap(0).Radius(14).TextColor(colText).DragWindow().HandleInput(a.wheel)
+	if root.Clicked() && a.openMenu != nil { // 点在窗口空白处：收起子菜单（点到图标、标签等不会走到这里）
+		a.openMenu, a.subSel = nil, -1
+	}
+	root.Children(func() {
+		// 键盘焦点放在一个看不见的小元素上（透明、1×1、不占布局），键入的字符和回车、方向键由它处理。
+		// 不让整个窗口的根元素聚焦：可聚焦元素用键盘操作时框架会给它画焦点环，
+		// 画在整个窗口上就会和圆角对不上，四个角露出空白。
+		// 搜索框打开时焦点交给搜索框；窗口没有显示时不请求焦点（避免隐藏状态下框架还在等焦点、反复重绘）。
+		catcher := ui.Box(c).Size(1, 1).Absolute().Top(0).Left(0).Opacity(0).
+			Focusable().TabStop(false).HandleInput(a.rootInput)
+		if a.shown.Load() && !a.searchOpen {
+			catcher.Focus()
+		}
+
+		// 间距全部用显式的垫高元素（root 的 Gap 为 0）：顶部 / 底部各 padExtraV，分类栏与内容之间 barGap
+		ui.Box(c).Height(padExtraV)
+		if a.showCats {
+			a.header(c)
+			ui.Box(c).Height(barGap)
+		}
+
+		content := ui.Column(c).Height(float32(a.contentH))
+		content.Children(func() {
+			if searching {
+				if !a.showCats && a.searchOpen {
+					ui.Box(c).Height(float32(a.floatSearchInset())) // 让出浮动搜索框的位置
+				}
+				a.resultList(c)
+				return
+			}
+			ui.Grid(c).Columns(a.cfg.Window.Columns).HandleInput(a.wheel).Children(func() {
+				for i, it := range a.cfg.Categories[a.tab].Items {
+					a.itemButton(c, it, i == a.gridSel)
+				}
+			})
+		})
+
+		ui.Box(c).Height(padExtraV) // 底部垫高
+
+		if !a.showCats && a.searchOpen {
+			a.searchField(c) // 分类栏隐藏：搜索框浮在内容区顶部
+		}
+
+		if a.openMenu != nil && !searching {
+			a.submenuOverlay(c) // 画在最后，盖在网格上面
+		}
+	})
+}
+
+// submenuOverlay 把子菜单画成窗口内部的浮层（绝对定位）。
+// 不用 Popover：超出窗口的 Popover 会变成独立的浮出窗口并抢走主窗口焦点，
+// 使“点击其他地方自动收回”和键盘操作都不可靠。这里把卡片限制在窗口内，永远不会越界。
+func (a *launcher) submenuOverlay(c *ui.Context) {
+	it := a.openMenu
+	items := a.cfg.Categories[a.tab].Items
+	idx := -1
+	for i, x := range items {
+		if x == it {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		a.openMenu, a.subSel = nil, -1
+		return
+	}
+
+	tileW, tileH := btnW+2*btnMargin, btnH+2*btnMargin
+	cols := a.cfg.Window.Columns
+	mc := menuCols(it)
+	rows := (len(it.Items) + mc - 1) / mc
+	cardW := mc*tileW + 2*menuPad
+	cardH := rows*tileH + 2*menuPad
+
+	const edge = 6 // 卡片与窗口边缘的最小距离
+	gridTop := padV + a.headerH()
+	// 水平、垂直：都以主条目图标（磁贴）的中心点为中心弹出。
+	x := pad + (idx%cols)*tileW + (tileW-cardW)/2
+	y := gridTop + (idx/cols)*tileH + (tileH-cardH)/2
+	// 最后统一限制在窗口内，不超出启动器的外框。
+	if x+cardW > a.winW-edge {
+		x = a.winW - edge - cardW
+	}
+	if x < edge {
+		x = edge
+	}
+	if y+cardH > a.winH-edge {
+		y = a.winH - edge - cardH
+	}
+	if y < edge {
+		y = edge
+	}
+
+	// 背景变暗：整个窗口盖一层半透明的黑色。遮罩不接收指针（没有查询 Hovered / Clicked），
+	// 点击会穿过它落到下面的磁贴或空白处，所以点另一个带子项的图标仍然直接切换，点空白处仍然收起子菜单。
+	ui.Box(c).Absolute().Top(0).Left(0).Width(float32(a.winW)).Height(float32(a.winH)).
+		Radius(14).Background(colScrim)
+
+	// 子菜单卡片的底色与窗口一致，靠遮罩和阴影从背景里突出出来。
+	card := ui.Column(c).Absolute().Top(float32(y)).Left(float32(x)).Padding(menuPad).Radius(14).
+		Background(colWindow).
+		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.45))
+	_ = card.Clicked() // 让卡片接收指针：点卡片空白处不算“点了窗口空白处”
+	card.Children(func() {
+		ui.Grid(c).Columns(mc).Children(func() {
+			for i, sub := range it.Items {
+				a.itemButton(c, sub, i == a.subSel)
+			}
+		})
+	})
+}
+
+// header 是分类栏：分类标签 + （按 Ctrl+F 才出现的）搜索框。
+func (a *launcher) header(c *ui.Context) {
+	ui.Row(c).Height(tabBarH).AlignItems(ui.Center).Gap(6).Padding(0, 0, 0, tabLead).Children(func() {
+		tabs := ui.TabsBase(c.Key("tabs"), &a.tab, len(a.cfg.Categories))
+		tabs.List.Gap(6).AlignItems(ui.Center).Children(func() {
+			for i, cat := range a.cfg.Categories {
+				draw := a.catIcons[cat]
+				t := tabs.Tab(i).Radius(16)
+				if draw != nil {
+					t.Padding(8, tabPadH) // 图标标签：18px 图标，高度与文字标签接近
+				} else {
+					t.Padding(6, tabPadH)
+				}
+
+				col := colMuted
+				switch {
+				case i == a.tab && !a.searching():
+					col = colOrange // 当前分类：不用背景，只把图标线条 / 文字变成橙色（与悬停启动项一致）
+				case i == a.tab: // 搜索中：不高亮当前分类
+				case t.Hovered():
+					col = colText // 悬停：同样只改颜色，不加背景
+				}
+				t.TextColor(col)
+
+				t.Children(func() {
+					if draw != nil {
+						tabIconColor = col
+						draw(c)
+						return
+					}
+					ui.Text(c, cat.Name).FontSize(13)
+				})
+			}
+		})
+
+		if a.searchOpen {
+			a.searchField(c)
+		}
+	})
+}
+
+// searchField 是搜索框（按 Ctrl+F 才出现）。分类栏显示时它在分类标签右边；
+// 分类栏隐藏时没有地方放，改为浮在内容区顶部，带阴影盖住网格最上面一部分。
+func (a *launcher) searchField(c *ui.Context) {
+	row := ui.Row(c).Height(tabBarH).AlignItems(ui.Center).Gap(8).Padding(0, 12).Radius(17).
+		Background(colField)
+	if a.showCats {
+		row.Grow(1) // 在分类栏里：占满标签右边的空间
+	} else { // 分类栏隐藏：浮在内容区顶部，带阴影盖住网格
+		row.Absolute().Top(padV).Left(pad).Width(float32(a.winW-2*pad)).
+			Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 0.5))
+	}
+	row.Children(func() {
+		ui.Icon(c, iconSearch).Size(16, 16).TextColor(colMuted)
+
+		in := ui.TextInputBase(c.Key(a.session), &a.query).Placeholder("搜索…").OnTextKey(a.searchKey)
+		in.Grow(1).TextColor(colText).PlaceholderColor(colMuted)
+		if a.focusSearch { // 只有按 Ctrl+F 的那一帧才聚焦，其余时候不抢焦点
+			in.AutoFocus()
+			a.focusSearch = false
+		}
+		if in.Changed() {
+			a.updateResults()
+		}
+	})
+}
+
+func (a *launcher) resultList(c *ui.Context) {
+	if len(a.results) == 0 {
+		ui.Column(c).Height(float32(a.contentH)).Center().Children(func() {
+			ui.Text(c, "没有找到匹配的项目").FontSize(13).TextColor(colMuted)
+			if a.cfg.EverythingOn() && strings.TrimSpace(a.query) != "" {
+				ui.Box(c).Height(6)
+				ui.Text(c, "按回车用 Everything 搜索").FontSize(12).TextColor(colOrange)
+			}
+		})
+		return
+	}
+	if a.sel >= len(a.results) {
+		a.sel = len(a.results) - 1
+	}
+	ui.Column(c).Gap(resultGap).Children(func() {
+		for i, it := range a.results {
+			r := ui.Row(c).Height(resultH).AlignItems(ui.Center).Gap(12).Padding(0, 12).Radius(10)
+			hov := r.Hovered()
+			if i == a.sel { // 键盘选中项：淡淡的底色（与网格里聚焦的启动项一致），方便 ↑↓ 操作时看到位置
+				r.Background(colFocus)
+			}
+			r.Children(func() {
+				a.iconView(c, it)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+					name := colText
+					if hov || i == a.sel {
+						name = colOrange // 悬停 / 键盘选中：文字变橙色
+					}
+					ui.Text(c, it.Name).FontSize(13).SingleLine().TextColor(name)
+					ui.Text(c, it.Path).FontSize(11).SingleLine().TextColor(colMuted)
+				})
+			})
+			if r.Clicked() {
+				a.click(c, it)
+			}
+		}
+	})
+}
+
+// itemButton：网格里的应用磁贴；有子项的变成子菜单按钮。
+func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool) {
+	b := ui.Column(c).Size(btnW, btnH).Margin(btnMargin).AlignItems(ui.Center).Gap(6).Radius(12)
+	hov := b.Hovered() // 悬停只改变文字颜色：无高亮背景，也没有路径提示
+	if selected {      // 键盘聚焦的项：淡淡的底色 + 橙色文字
+		b.Background(colFocus)
+	}
+
+	if !it.IsMenu() {
+		b.ContextMenu(func(m *ui.Menu) {
+			if m.Item("打开").Chosen() {
+				a.launch(it)
+			}
+			if m.Item("打开所在目录").Disabled(!canOpenDir(it)).Chosen() {
+				go func() {
+					_ = openItemDir(it)
+				}()
+			}
+		})
+	}
+
+	b.Children(func() {
+		ui.Box(c).Height(tileTop - 6) // 顶部空白：加上 Gap(6)，图标上方正好是 tileTop
+		a.iconView(c, it)
+		color := colMuted
+		if hov || selected { // 悬停或键盘选中：只改文字色
+			color = colOrange
+		}
+		ui.Text(c, it.Name).FontSize(12).MaxWidth(btnW - 8).SingleLine().TextColor(color)
+	})
+
+	if it.IsMenu() {
+		if b.Clicked() {
+			switch {
+			case c.Modifiers()&ui.Alt != 0 && canOpenDir(it): // Alt+点击：打开它自己的目录（菜单项配了 path 时）
+				a.openDir(it)
+			case a.openMenu == it: // 再点同一个图标收起
+				a.openMenu, a.subSel = nil, -1
+			default: // 点另一个带子项的图标直接切换
+				a.openMenu, a.subSel = it, -1
+			}
+		}
+		return
+	}
+
+	if b.Clicked() {
+		a.click(c, it)
+	}
+}

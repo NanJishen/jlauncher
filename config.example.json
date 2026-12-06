@@ -1,0 +1,63 @@
+{
+  "window": {
+    "columns": 7,
+    "rows": 4,
+    "hotkey": "Alt+F12",
+    "autoHide": true,
+    "desktopDoubleClick": true,
+    "iconCache": true,
+    "showCategories": true,
+    "independentLaunch": true
+  },
+  "everything": false,
+  "everythingPath": "",
+  "categories": [
+    {
+      "name": "首页",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 11L12 3L21 11V20H15V14H9V20H3Z\"/></svg>",
+      "items": [
+        {
+          "name": "记事本",
+          "path": "C:/Windows/System32/notepad.exe",
+          "type": "app",
+          "key": "n"
+        },
+        {
+          "name": "下载",
+          "path": "%USERPROFILE%/Downloads",
+          "type": "folder",
+          "key": "d"
+        },
+        {
+          "name": "系统",
+          "type": "menu",
+          "items": [
+            {
+              "name": "此电脑",
+              "path": "shell:MyComputerFolder",
+              "icon": "C:/Windows/explorer.exe",
+              "type": "app"
+            },
+            {
+              "name": "控制面板",
+              "path": "C:/Windows/System32/control.exe",
+              "type": "app"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "工具",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14.7 6.3 C14.32 6.69 14.32 7.31 14.7 7.7 L16.3 9.3 C16.69 9.68 17.31 9.68 17.7 9.3 L21.47 5.53 C22.5 7.81 22.01 10.48 20.25 12.25 C18.48 14.01 15.81 14.5 13.53 13.47 L6.62 20.38 C5.79 21.21 4.45 21.21 3.62 20.38 C2.79 19.55 2.79 18.21 3.62 17.38 L10.53 10.47 C9.5 8.19 9.99 5.52 11.75 3.75 C13.52 1.99 16.19 1.5 18.47 2.53 L14.71 6.29 Z\"/></svg>",
+      "items": [
+        {
+          "name": "计算器",
+          "path": "C:/Windows/System32/calc.exe",
+          "type": "app",
+          "key": "c"
+        }
+      ]
+    }
+  ]
+}
