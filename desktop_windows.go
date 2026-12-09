@@ -26,7 +26,7 @@ import (
 //
 // 钩子回调里不做任何耗时操作，只往通道里放事件，真正的判断在另一个 goroutine 里完成。
 
-// mouseHandlers 是全局鼠标监听的回调（仅 Windows 有实际实现，见 desktop_windows.go）。
+// mouseHandlers 是全局鼠标监听的回调（本程序只支持 Windows）。
 // 字段为 nil 表示不需要对应的监听。
 type mouseHandlers struct {
 	OnDesktopDoubleClick func()      // 双击桌面空白处
@@ -199,7 +199,8 @@ func mouseHookThread(h mouseHandlers, events chan<- deskClick, threadID *atomic.
 	// 先让系统为本线程创建消息队列，再对外公布线程号，避免 PostThreadMessage 的消息丢失
 	var msg [64]byte
 	pPeekMessage.Call(uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0, 0)
-	threadID.Store(uint32(func() uintptr { id, _, _ := pGetCurrentThreadId.Call(); return id }()))
+	id, _, _ := pGetCurrentThreadId.Call()
+	threadID.Store(uint32(id))
 	evaluate(false)
 
 	for {

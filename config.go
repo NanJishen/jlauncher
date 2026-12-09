@@ -53,6 +53,11 @@ func (w WindowConfig) IndependentLaunchOn() bool {
 	return w.IndependentLaunch == nil || *w.IndependentLaunch
 }
 
+// DesktopDoubleClickOn 是否启用“双击桌面呼出”，默认开启。
+func (w WindowConfig) DesktopDoubleClickOn() bool {
+	return w.DesktopDoubleClick == nil || *w.DesktopDoubleClick
+}
+
 // ShowCategoriesOn 是否显示分类栏，默认显示。
 func (w WindowConfig) ShowCategoriesOn() bool { return w.ShowCategories == nil || *w.ShowCategories }
 
@@ -92,6 +97,10 @@ func loadConfig(path string) (*Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("配置文件解析失败：%v", err)
 	}
+	cfg.Categories = dropNils(cfg.Categories)
+	for _, c := range cfg.Categories {
+		pruneItems(c)
+	}
 	if len(cfg.Categories) == 0 {
 		return nil, fmt.Errorf("配置文件中没有 categories：%s", path)
 	}
@@ -118,6 +127,23 @@ func loadConfig(path string) (*Config, error) {
 	return &cfg, nil
 }
 
+// dropNils 去掉切片里的 nil（JSON 里写了 null 或多余的逗号时会出现），后面的代码就不必逐处判空。
+func dropNils[T any](s []*T) []*T {
+	out := s[:0]
+	for _, p := range s {
+		if p != nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// pruneItems 递归去掉分类和子菜单里的 nil 条目。
+func pruneItems(c *Category) {
+	c.Items = dropNils(c.Items)
+	walkItems(c.Items, func(it *Item) { it.Items = dropNils(it.Items) })
+}
+
 var envRe = regexp.MustCompile(`%([A-Za-z_][A-Za-z0-9_]*)%`)
 
 // expandEnv 展开 Windows 风格的 %NAME%。变量不存在时原样保留（不会把路径改坏）；
@@ -132,11 +158,6 @@ func expandEnv(s string) string {
 		}
 		return m
 	})
-}
-
-// DesktopDoubleClickOn 是否启用“双击桌面呼出”，默认开启。
-func (w WindowConfig) DesktopDoubleClickOn() bool {
-	return w.DesktopDoubleClick == nil || *w.DesktopDoubleClick
 }
 
 // fixBackslashes 让配置里的路径可以直接写 Windows 风格的反斜杠，不必按 JSON 要求写成 \\：

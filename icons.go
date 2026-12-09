@@ -291,7 +291,7 @@ func (a *launcher) validateIcons() {
 	a.iconCache.Prune(keep)
 }
 
-// refreshIcons 清空磁盘缓存和内存里的位图，图标会在下次绘制时重新提取（托盘菜单“刷新图标缓存”）。
+// refreshIcons 清空磁盘缓存和内存里的位图，图标会在下次绘制时重新提取（托盘菜单“刷新”）。
 func (a *launcher) refreshIcons() {
 	if a.iconCache != nil {
 		a.iconCache.Clear()
@@ -331,7 +331,3 @@ func (a *launcher) iconView(c *ui.Context, it *Item) {
 		ui.Text(c, glyph).FontSize(16).Bold().TextColor(colGlyphText)
 	})
 }
-
-// ---------------------------------------------------------------
-// 搜索
-// ---------------------------------------------------------------

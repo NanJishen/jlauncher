@@ -63,7 +63,7 @@ func everythingExeFromWindow() string {
 		return ""
 	}
 	var pid uint32
-	pGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)), 0)
+	pGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
 		return ""
 	}

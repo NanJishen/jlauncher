@@ -136,7 +136,7 @@ func trimMemory() {
 
 var procGetDoubleClickTime = syscall.NewLazyDLL("user32.dll").NewProc("GetDoubleClickTime")
 
-// doubleClickTime 返回系统设置的双击间隔，用来判断托盘图标的两次单击是否算双击。
+// doubleClickTime 返回系统设置的双击间隔，用来判断桌面上的两次单击是否算双击。
 func doubleClickTime() time.Duration {
 	if r, _, _ := procGetDoubleClickTime.Call(); r > 0 {
 		return time.Duration(r) * time.Millisecond

@@ -29,7 +29,7 @@ func (a *launcher) layout() (int, int) {
 	rows := gridRows(a.cfg.Categories, cols, a.cfg.Window.Rows)
 
 	a.contentH = rows * rowHeight
-	a.maxResults = (a.contentH - a.floatSearchInset()) / (resultH + resultGap) // 搜索结果显示在内容区，替换网格
+	a.maxResults = max(1, (a.contentH-a.floatSearchInset())/(resultH+resultGap)) // 搜索结果显示在内容区，替换网格；至少 1 条
 
 	// 宽：列数 × 单元宽 + 左右内边距 pad；高：上下内边距 padV + （分类栏 + 间距）+ 内容。
 	w := cols*(btnW+2*btnMargin) + 2*pad
@@ -61,7 +61,7 @@ func gridRows(categories []*Category, cols, minRows int) int {
 }
 
 // ---------------------------------------------------------------
-// 显示 / 隐藏
+// 视图
 // ---------------------------------------------------------------
 
 // view 构建整个界面：键盘焦点元素、分类栏、网格（或搜索结果）、浮动搜索框和子菜单浮层。
@@ -325,13 +325,11 @@ func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool) {
 
 	if !it.IsMenu() {
 		b.ContextMenu(func(m *ui.Menu) {
-			if m.Item("打开").Chosen() {
+			if m.Item("启动").Chosen() {
 				a.launch(it)
 			}
-			if m.Item("打开所在目录").Disabled(!canOpenDir(it)).Chosen() {
-				go func() {
-					_ = openItemDir(it)
-				}()
+			if m.Item("定位").Disabled(!canOpenDir(it)).Chosen() {
+				a.openDir(it) // 同 Alt+点击：打开目录并收回启动器
 			}
 		})
 	}

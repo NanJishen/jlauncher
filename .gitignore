@@ -1,6 +1,7 @@
-# 构建产物
+# 构建产物（.mygo/ 是 mygo dev 的开发版输出）
 build/
 dist/
+.mygo/
 *.exe
 *.zip
 

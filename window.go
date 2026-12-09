@@ -117,18 +117,6 @@ func (a *launcher) resetSearch() {
 	a.session++
 }
 
-func (a *launcher) toggle() {
-	if a.shown.Load() {
-		a.hide()
-	} else {
-		a.show()
-	}
-}
-
-// ---------------------------------------------------------------
-// 托盘（双击显示）/ 全局热键
-// ---------------------------------------------------------------
-
 // launch 启动条目：先收回启动器，再在后台启动（访问网络盘等可能较慢）；失败时弹窗提示。
 func (a *launcher) launch(it *Item) {
 	a.hide()
@@ -139,6 +127,14 @@ func (a *launcher) launch(it *Item) {
 	}()
 }
 
+func (a *launcher) toggle() {
+	if a.shown.Load() {
+		a.hide()
+	} else {
+		a.show()
+	}
+}
+
 // ---- 托盘 / 全局热键 ----
 
 func (a *launcher) trayMenu() *mygo.Menu {
@@ -147,7 +143,7 @@ func (a *launcher) trayMenu() *mygo.Menu {
 		// Relaunch：退出后用相同的参数再次启动；单实例锁会让新实例等旧实例退出后再运行
 		{Label: "重启", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Relaunch() }},
 		{Label: "配置", Click: func(*mygo.MenuItem, *mygo.Window) { a.openConfig() }},
-		{Label: "刷新图标", Click: func(*mygo.MenuItem, *mygo.Window) { a.refreshIcons() }},
+		{Label: "刷新", Click: func(*mygo.MenuItem, *mygo.Window) { a.refreshIcons() }},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit, Label: "退出"},
 	})
@@ -163,26 +159,17 @@ func (a *launcher) setupTray() {
 		}
 	}
 
-	// 带菜单的托盘会在单击时直接弹出菜单，收不到双击；
-	// 所以托盘本身不设菜单：左键双击显示启动器，右键临时挂上菜单并弹出。
+	// 带菜单的托盘会在单击时直接弹出菜单，收不到单击；
+	// 所以托盘本身不设菜单：左键单击显示启动器，右键临时挂上菜单并弹出。
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		Icon:    icon,
-		ToolTip: "极限启动器（双击打开）",
+		ToolTip: "极限启动器",
 	})
 	if err != nil {
 		return
 	}
-	a.tray = tray
 
-	tray.OnClick(func() {
-		now := time.Now()
-		if !a.lastClick.IsZero() && now.Sub(a.lastClick) <= doubleClickTime() {
-			a.lastClick = time.Time{}
-			a.show()
-			return
-		}
-		a.lastClick = now
-	})
+	tray.OnClick(a.show)
 	tray.OnRightClick(func() {
 		tray.SetMenu(a.trayMenu())
 		tray.PopUpMenu()
@@ -201,10 +188,6 @@ func (a *launcher) registerHotkey() {
 		}()
 	}
 }
-
-// ---------------------------------------------------------------
-// 图标：按需加载
-// ---------------------------------------------------------------
 
 // openConfig 用系统默认的程序打开配置文件（托盘菜单“配置”）。
 func (a *launcher) openConfig() {

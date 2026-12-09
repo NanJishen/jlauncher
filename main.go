@@ -27,7 +27,6 @@ type launcher struct {
 	onTop    bool
 	showCats bool // 是否显示分类栏（window.showCategories）
 	panel    *mygo.Window
-	tray     *mygo.Tray
 	quitting bool // 正在退出：OnClose 不再拦截
 
 	shown       atomic.Bool // 启动器当前是否显示；鼠标监听线程也会读它，所以用原子变量
@@ -59,7 +58,6 @@ type launcher struct {
 	keys map[string]keyTarget // 程序内快捷键（小写）→ 启动项
 
 	lastWheel time.Time // 上一次滚轮切换分类
-	lastClick time.Time // 托盘上一次单击，用来判断双击
 	lastDir   time.Time // 上一次“打开所在目录”
 }
 
