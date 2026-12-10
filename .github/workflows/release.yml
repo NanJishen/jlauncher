@@ -1,0 +1,61 @@
+# 推送形如 v1.1.0 的标签时：在 Windows 上构建安装包，并发布到 GitHub Releases。
+#
+#   git tag v1.1.0
+#   git push origin v1.1.0
+#
+# 标签必须与 mygo.json 的 version 一致（v 前缀 + version），否则构建会在第一步失败。
+# 发布说明取自 CHANGELOG.md 里与版本号同名的 “## 1.1.0” 小节。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # 创建 Release、上传安装包
+
+jobs:
+  windows:
+    name: Windows 安装包
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: 核对标签与 mygo.json 的版本
+        run: |
+          ver=$(grep -m1 '"version"' mygo.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::标签 $GITHUB_REF_NAME 与 mygo.json 的版本 v$ver 不一致"
+            exit 1
+          fi
+
+      - name: 测试
+        run: go test ./...
+
+      # mygo build 在 Windows 上会自己下载 NSIS 并生成安装包：
+      # build/windows-amd64/jlauncher-setup-<版本>-amd64.exe
+      - name: 构建
+        run: go tool mygo build -platform windows/amd64
+
+      - name: 提取发布说明
+        run: |
+          awk -v v="$VERSION" '$0 == "## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "$GITHUB_REF_NAME" > notes.md; fi
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" build/windows-amd64/jlauncher-setup-*.exe \
+            --title "极限启动器 $GITHUB_REF_NAME" --notes-file notes.md $flags

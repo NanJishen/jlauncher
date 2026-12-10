@@ -154,3 +154,26 @@ func TestPlaceTopLeftStaysInsideWorkArea(t *testing.T) {
 		t.Errorf("top-left: got %d,%d", x, y)
 	}
 }
+
+func TestMoveTarget(t *testing.T) {
+	cases := []struct {
+		idx, n, cols int
+		key          ui.Key
+		want         int
+	}{
+		{0, 10, 4, ui.KeyLeft, -1},  // 第一项不能再左移
+		{3, 10, 4, ui.KeyRight, 4},  // 按列表顺序右移（可跨行）
+		{1, 10, 4, ui.KeyUp, -1},    // 第一行不能上移
+		{5, 10, 4, ui.KeyUp, 1},     // 上移一行
+		{5, 10, 4, ui.KeyDown, 9},   // 下移一行
+		{3, 7, 4, ui.KeyDown, 6},    // 下一行不够长：与最后一项交换
+		{9, 10, 4, ui.KeyDown, -1},  // 已在最后一行
+		{9, 10, 4, ui.KeyRight, -1}, // 最后一项不能再右移
+		{-1, 10, 4, ui.KeyRight, -1},
+	}
+	for _, c := range cases {
+		if got := moveTarget(c.idx, c.n, c.cols, c.key); got != c.want {
+			t.Errorf("moveTarget(%d, %d, %d, %v) = %d, want %d", c.idx, c.n, c.cols, c.key, got, c.want)
+		}
+	}
+}

@@ -13,8 +13,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed resources/icon.png
+// 托盘图标：128 px 的小图，足够托盘用；resources/icon.png（512 px）只留给 exe 图标，不再内嵌进程序。
+//
+//go:embed assets/tray.png
 var defaultTrayIcon []byte
+
+// 内置的默认配置：首次运行、exe 旁边没有 config.json 时用它生成一份（安装包不带 config.json，
+// 这样升级安装不会覆盖用户自己的配置和调整过的顺序）。
+//
+//go:embed config.example.json
+var defaultConfig []byte
 
 // windowTitle 是启动器窗口的标题（窗口无边框、不在任务栏，用户看不到它）。
 // 全局鼠标监听要靠它找到启动器的窗口，所以取一个不会和别的窗口重名的值。
@@ -77,7 +85,11 @@ func main() {
 		exe, _ := os.Executable()
 		*cfgPath = filepath.Join(filepath.Dir(exe), "config.json")
 		if _, err := os.Stat(*cfgPath); err != nil {
-			*cfgPath = "config.json"
+			if _, err := os.Stat("config.json"); err == nil {
+				*cfgPath = "config.json" // 当前目录里有（开发时 go run）
+			} else {
+				_ = os.WriteFile(*cfgPath, defaultConfig, 0o644) // 首次运行：生成默认配置
+			}
 		}
 	}
 	if abs, err := filepath.Abs(*cfgPath); err == nil {

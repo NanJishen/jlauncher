@@ -97,6 +97,8 @@ func (a *launcher) searchKey(k ui.TextKey) bool {
 		}
 	case k.Mods == ui.Alt && k.Key == ui.KeyEnter:
 		return a.activate(true)
+	case k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift): // Tab / Shift+Tab 切换分类（同时结束搜索）
+		return a.cycleTab(k.Mods == ui.Shift)
 	case k.Mods == 0:
 		return a.navKey(k.Key)
 	}
@@ -263,6 +265,24 @@ func (a *launcher) wheel(ev ui.InputEvent) bool {
 	}
 	a.tab = (a.tab + step + n) % n
 	a.openMenu = nil
+	return true
+}
+
+// cycleTab 切换到下一个（back 为 true 时上一个）分类，首尾循环；只有一个分类时什么也不做，
+// 但仍返回 true，不让 Tab 去移动焦点。切换后回到初始浏览状态（清空搜索、选择，收起子菜单），
+// 和点分类标签的效果一致。
+func (a *launcher) cycleTab(back bool) bool {
+	n := len(a.cfg.Categories)
+	if n < 2 {
+		return true
+	}
+	step := 1
+	if back {
+		step = -1
+	}
+	a.tab = (a.tab + step + n) % n
+	a.lastTab = a.tab
+	a.resetSearch()
 	return true
 }
 

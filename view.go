@@ -66,6 +66,9 @@ func gridRows(categories []*Category, cols, minRows int) int {
 
 // view 构建整个界面：键盘焦点元素、分类栏、网格（或搜索结果）、浮动搜索框和子菜单浮层。
 func (a *launcher) view(c *ui.Context) {
+	// 用与启动器同色系的主题（右键菜单画在窗口里，见 itemButton）。
+	// 主题必须先于 Root().Background 设置：SetTheme 会重设根背景。
+	c.SetTheme(launcherTheme)
 	c.Root().Background(colWindow)
 
 	// 切换分类（点标签或滚轮）：回到初始的浏览状态（清空搜索、选择，收起子菜单）
@@ -88,6 +91,14 @@ func (a *launcher) view(c *ui.Context) {
 			a.searchOpen = false
 			a.query, a.results, a.sel = "", nil, 0
 			a.session++
+		}
+		// Tab / Shift+Tab 切换分类。注册成窗口快捷键后，框架就不会再用 Tab 移动焦点；
+		// 搜索框有焦点时（FocusTakesText）不进这里，由 searchKey 处理。
+		if c.Shortcut(0, ui.KeyTab) {
+			a.cycleTab(false)
+		}
+		if c.Shortcut(ui.Shift, ui.KeyTab) {
+			a.cycleTab(true)
 		}
 		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyEnter} {
 			if c.Shortcut(0, key) {
@@ -127,9 +138,12 @@ func (a *launcher) view(c *ui.Context) {
 				a.resultList(c)
 				return
 			}
-			ui.Grid(c).Columns(a.cfg.Window.Columns).HandleInput(a.wheel).Children(func() {
-				for i, it := range a.cfg.Categories[a.tab].Items {
-					a.itemButton(c, it, i == a.gridSel)
+			items := a.cfg.Categories[a.tab].Items
+			// 网格按 session 做 key：每次隐藏 / 切换分类 session 都会变，条目的身份随之更新，
+			// 开着的右键菜单（它属于旧的条目）就会关掉，不会在下次呼出时还停在界面上。
+			ui.Grid(c.Key(a.session)).Columns(a.cfg.Window.Columns).HandleInput(a.wheel).Children(func() {
+				for i, it := range items {
+					a.itemButton(c, it, i == a.gridSel, slot{list: items, idx: i, cols: a.cfg.Window.Columns})
 				}
 			})
 		})
@@ -203,7 +217,7 @@ func (a *launcher) submenuOverlay(c *ui.Context) {
 	card.Children(func() {
 		ui.Grid(c).Columns(mc).Children(func() {
 			for i, sub := range it.Items {
-				a.itemButton(c, sub, i == a.subSel)
+				a.itemButton(c, sub, i == a.subSel, slot{list: it.Items, idx: i, cols: mc, menu: it})
 			}
 		})
 	})
@@ -316,23 +330,50 @@ func (a *launcher) resultList(c *ui.Context) {
 }
 
 // itemButton：网格里的应用磁贴；有子项的变成子菜单按钮。
-func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool) {
+func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool, s slot) {
 	b := ui.Column(c).Size(btnW, btnH).Margin(btnMargin).AlignItems(ui.Center).Gap(6).Radius(12)
 	hov := b.Hovered() // 悬停只改变文字颜色：无高亮背景，也没有路径提示
 	if selected {      // 键盘聚焦的项：淡淡的底色 + 橙色文字
 		b.Background(colFocus)
 	}
 
-	if !it.IsMenu() {
-		b.ContextMenu(func(m *ui.Menu) {
+	b.PopoverMenu(func(m *ui.Menu) {
+		if !it.IsMenu() {
 			if m.Item("启动").Chosen() {
 				a.launch(it)
 			}
-			if m.Item("定位").Disabled(!canOpenDir(it)).Chosen() {
-				a.openDir(it) // 同 Alt+点击：打开目录并收回启动器
+		}
+		if m.Item("定位").Disabled(!canOpenDir(it)).Chosen() {
+			a.openDir(it) // 同 Alt+点击：打开目录并收回启动器
+		}
+		// 新建：浏览本机的程序 / 目录，添加为该条目右侧的新条目；顺序写回 config.json
+		m.Submenu("新建", func(sm *ui.Menu) {
+			if sm.Item("程序").Chosen() {
+				a.queueNewItem(s, it, false)
+			}
+			if sm.Item("目录").Chosen() {
+				a.queueNewItem(s, it, true)
 			}
 		})
-	}
+		// 移动：往上 / 下 / 左 / 右移动条目（与邻居交换位置），到头的方向置灰；顺序会写回 config.json
+		m.Submenu("移动", func(sm *ui.Menu) {
+			for _, d := range moveDirs {
+				if sm.Item(d.label).Disabled(moveTarget(s.idx, len(s.list), s.cols, d.key) < 0).Chosen() {
+					a.queueMove(s, it, d.key)
+				}
+			}
+		})
+		if m.Item("删除").Chosen() {
+			a.queueDelete(s, it) // 确认后删除该条目，并写回 config.json
+		}
+	}, ui.PopoverMenuOptions{
+		// 菜单的最小宽度默认很宽（主题间距的 45 倍），条目名只有两三个字时右边空出一大块：收窄。
+		Panel: func(p ui.Element) {
+			p.MinWidth(0).Padding(4).Radius(10).Background(colMenu).Border(1, colMenuBorder).
+				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.5))
+		},
+		Item: func(row ui.Element) { row.Padding(6, 10).Radius(6) },
+	})
 
 	b.Children(func() {
 		ui.Box(c).Height(tileTop - 6) // 顶部空白：加上 Gap(6)，图标上方正好是 tileTop

@@ -72,3 +72,29 @@ var (
 
 // tabIconColor 分类图标的颜色：绘制前由标签设置，与标签文字同色。
 var tabIconColor = colMuted
+
+// 右键菜单（及其“移动”“新建”子菜单）的配色：与启动器同一色系，比窗口底色略亮一点，靠细边框和阴影从背景里分出来；
+// 悬停 / 高亮项与启动项一致：淡淡的底色 + 橙色文字。
+var (
+	colMenu       = ui.RGB(22, 22, 26)
+	colMenuBorder = ui.RGB(46, 46, 52)
+	colMenuHover  = ui.RGB(38, 38, 44)
+)
+
+// launcherTheme 是整个窗口用的主题：界面各处的颜色都是显式指定的，
+// 主题只影响框架自己画的东西，主要就是右键菜单。
+var launcherTheme = func() *ui.Theme {
+	t := ui.DarkTheme()
+	t.Background = colMenu // 菜单面板的底色（根背景在 view 里另外设为 colWindow）
+	t.Surface = colField
+	t.SurfaceHover = colMenuHover
+	t.SurfacePressed = colMenuHover
+	t.Border = colMenuBorder
+	t.Text = colText
+	t.TextMuted = colMuted
+	t.Accent = colMenuHover // 菜单里高亮的行
+	t.AccentHover = colMenuHover
+	t.AccentPressed = colMenuHover
+	t.AccentText = colOrange
+	return t
+}()

@@ -45,7 +45,8 @@ go tool mygo build -skip-installer        # 只生成 exe，不生成安装程�
 Windows 上显示的名字是“极限启动器”，由 `windows.displayName` 设置）。
 
 程序默认读取与 exe 同目录的 `config.json`，也可以用 `-config <路径>` 指定；`-ontop` 让窗口始终置顶。
-把 `config.json` 放进项目的 `resources/` 目录，构建时会一起复制到 exe 旁边。
+首次运行时 exe 旁边没有 `config.json` 会自动生成一份默认配置（内容同 `config.example.json`）。安装包不带 `config.json`，升级安装不会覆盖你自己的配置。
+不要把个人 `config.json` 放进 `resources/` 再发布：它会被打进安装包，每次升级都覆盖用户的配置（`/resources/config.json` 已在 `.gitignore` 里）。
 
 ## 使用
 
@@ -56,8 +57,8 @@ Windows 上显示的名字是“极限启动器”，由 `windows.displayName` �
 | 双击桌面空白处 | 启动器出现在鼠标的右下方（鼠标在启动器左上角，靠近屏幕边缘时自动挪进屏幕）；双击桌面图标不会触发 |
 | 点击启动器以外的地方 | 启动器自动收回 |
 | 点击图标 | 启动；带子项的图标弹出子菜单（以该图标为中心，不会超出启动器边缘；背景变暗，子菜单底色与启动器一致） |
-| 右键图标 | 启动 / 定位（打开所在目录） |
-| 点击分类标签、滚轮 | 切换分类 |
+| 右键图标 | 启动 / 定位（打开所在目录）/ 新建（子菜单：程序、目录，浏览本机后添加为该条目右侧的新条目并写回 `config.json`）/ 移动（子菜单：上移、下移、左移、右移，与相邻条目交换位置；到头的方向置灰；新顺序自动写回 `config.json`）/ 删除（确认后删除该条目并写回 `config.json`）。菜单画在启动器窗口内，配色与启动器一致 |
+| 点击分类标签、滚轮、`Tab` / `Shift+Tab` | 切换分类（`Tab` 下一个，`Shift+Tab` 上一个，首尾循环；搜索中按下会同时结束搜索） |
 | `←` `↑` `↓` `→` | 移动选择（聚焦的启动项文字变橙色，并有很淡的底色）；有子项的图标按 `Enter` 展开后，再用方向键选择子项 |
 | `Enter` | 启动选中项 |
 | `Alt+Enter` / `Alt`+鼠标左键 | 打开选中项 / 被点击项所在的目录（对网格、子菜单、搜索结果都有效） |
@@ -223,3 +224,11 @@ desktop_windows.go   全局鼠标钩子：双击桌面呼出、点击外部收�
 ```
 
 `everythingPath` 应指向实际的 `Everything.exe`。留空时启动器会尝试自动查找。搜索接力使用 Everything 1.5 的 `-search*` 命令行参数，将完整搜索词交给 Everything；此调用方式面向 Everything 1.5，不适用于旧版 1.4。
+
+## 发布
+
+推送版本标签后，GitHub Actions（`.github/workflows/release.yml`）会在 Windows 上构建安装包并发布到 Releases：
+
+1. 改 `mygo.json` 的 `version`，在 `CHANGELOG.md` 里写好对应的 `## x.y.z` 小节（发布说明取自这一节）。
+2. 提交并推送，然后打标签：`git tag v1.1.0 && git push origin v1.1.0`。标签必须是 `v` + `mygo.json` 的版本，否则构建会报错停下。
+3. 几分钟后，Releases 里出现 `jlauncher-setup-1.1.0-amd64.exe`。标签里带 `-`（如 `v1.2.0-beta.1`）会标为预发布。
