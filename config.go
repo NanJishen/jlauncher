@@ -241,7 +241,7 @@ func isHex4(b []byte) bool {
 // 这里把开头缺的那个补回来。以 // 开头的写法（"//NanNAS/share"）不受影响。
 func fixUNC(p string) string {
 	if len(p) > 1 && p[0] == '\\' && p[1] != '\\' {
-		return `\\` + p
+		return `\` + p // 开头只有一个 \：补上缺的那个，变成 \\
 	}
 	return p
 }
