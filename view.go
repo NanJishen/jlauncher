@@ -118,7 +118,7 @@ func (a *launcher) view(c *ui.Context) {
 		// 搜索框打开时焦点交给搜索框；窗口没有显示时不请求焦点（避免隐藏状态下框架还在等焦点、反复重绘）。
 		catcher := ui.Box(c).Size(1, 1).Absolute().Top(0).Left(0).Opacity(0).
 			Focusable().TabStop(false).HandleInput(a.rootInput)
-		if a.shown.Load() && !a.searchOpen {
+		if a.shown.Load() && !a.searchOpen && a.prompt == nil { // 输入浮层打开时焦点在它的输入框里
 			catcher.Focus()
 		}
 
@@ -139,6 +139,17 @@ func (a *launcher) view(c *ui.Context) {
 				return
 			}
 			items := a.cfg.Categories[a.tab].Items
+			if len(items) == 0 { // 空分类：提示，并可以在空白处右键新建
+				empty := ui.Column(c).Height(float32(a.contentH)).Center().Gap(4)
+				empty.PopoverMenu(func(m *ui.Menu) {
+					a.newMenu(m, slot{cols: a.cfg.Window.Columns}, nil)
+				}, ctxMenuOpts)
+				empty.Children(func() {
+					ui.Text(c, "这个分类还是空的").FontSize(13).TextColor(colMuted)
+					ui.Text(c, "右键这里新建程序、目录或菜单").FontSize(12).TextColor(colMuted)
+				})
+				return
+			}
 			// 网格按 session 做 key：每次隐藏 / 切换分类 session 都会变，条目的身份随之更新，
 			// 开着的右键菜单（它属于旧的条目）就会关掉，不会在下次呼出时还停在界面上。
 			ui.Grid(c.Key(a.session)).Columns(a.cfg.Window.Columns).HandleInput(a.wheel).Children(func() {
@@ -156,6 +167,9 @@ func (a *launcher) view(c *ui.Context) {
 
 		if a.openMenu != nil && !searching {
 			a.submenuOverlay(c) // 画在最后，盖在网格上面
+		}
+		if a.prompt != nil {
+			a.promptOverlay(c) // 输入浮层盖在最上面
 		}
 	})
 }
@@ -181,7 +195,7 @@ func (a *launcher) submenuOverlay(c *ui.Context) {
 	tileW, tileH := btnW+2*btnMargin, btnH+2*btnMargin
 	cols := a.cfg.Window.Columns
 	mc := menuCols(it)
-	rows := (len(it.Items) + mc - 1) / mc
+	rows := max(1, (len(it.Items)+mc-1)/mc) // 空菜单也占一行，用来显示提示
 	cardW := mc*tileW + 2*menuPad
 	cardH := rows*tileH + 2*menuPad
 
@@ -215,6 +229,17 @@ func (a *launcher) submenuOverlay(c *ui.Context) {
 		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.45))
 	_ = card.Clicked() // 让卡片接收指针：点卡片空白处不算“点了窗口空白处”
 	card.Children(func() {
+		if len(it.Items) == 0 {
+			empty := ui.Column(c).Size(float32(tileW), float32(tileH)).Center().Gap(2)
+			empty.PopoverMenu(func(m *ui.Menu) { // 空菜单：在这里右键新建子项
+				a.newMenu(m, slot{cols: mc, menu: it}, nil)
+			}, ctxMenuOpts)
+			empty.Children(func() {
+				ui.Text(c, "空菜单").FontSize(12).TextColor(colMuted)
+				ui.Text(c, "右键新建").FontSize(11).TextColor(colMuted)
+			})
+			return
+		}
 		ui.Grid(c).Columns(mc).Children(func() {
 			for i, sub := range it.Items {
 				a.itemButton(c, sub, i == a.subSel, slot{list: it.Items, idx: i, cols: mc, menu: it})
@@ -346,15 +371,7 @@ func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool, s slot) {
 		if m.Item("定位").Disabled(!canOpenDir(it)).Chosen() {
 			a.openDir(it) // 同 Alt+点击：打开目录并收回启动器
 		}
-		// 新建：浏览本机的程序 / 目录，添加为该条目右侧的新条目；顺序写回 config.json
-		m.Submenu("新建", func(sm *ui.Menu) {
-			if sm.Item("程序").Chosen() {
-				a.queueNewItem(s, it, false)
-			}
-			if sm.Item("目录").Chosen() {
-				a.queueNewItem(s, it, true)
-			}
-		})
+		a.newMenu(m, s, it) // 新建：程序 / 目录 / 菜单 / 分类，添加到该条目右侧；写回 config.json
 		// 移动：往上 / 下 / 左 / 右移动条目（与邻居交换位置），到头的方向置灰；顺序会写回 config.json
 		m.Submenu("移动", func(sm *ui.Menu) {
 			for _, d := range moveDirs {
@@ -363,17 +380,11 @@ func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool, s slot) {
 				}
 			}
 		})
+		a.configMenu(m, s, it) // 配置：重命名 / 改图标 / 设参数 / 快捷键，写回 config.json
 		if m.Item("删除").Chosen() {
 			a.queueDelete(s, it) // 确认后删除该条目，并写回 config.json
 		}
-	}, ui.PopoverMenuOptions{
-		// 菜单的最小宽度默认很宽（主题间距的 45 倍），条目名只有两三个字时右边空出一大块：收窄。
-		Panel: func(p ui.Element) {
-			p.MinWidth(0).Padding(4).Radius(10).Background(colMenu).Border(1, colMenuBorder).
-				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.5))
-		},
-		Item: func(row ui.Element) { row.Padding(6, 10).Radius(6) },
-	})
+	}, ctxMenuOpts)
 
 	b.Children(func() {
 		ui.Box(c).Height(tileTop - 6) // 顶部空白：加上 Gap(6)，图标上方正好是 tileTop
@@ -402,4 +413,14 @@ func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool, s slot) {
 	if b.Clicked() {
 		a.click(c, it)
 	}
+}
+
+// ctxMenuOpts 是右键菜单的外观：面板与启动器同色系、收窄最小宽度，行内边距收紧。
+var ctxMenuOpts = ui.PopoverMenuOptions{
+	// 菜单的最小宽度默认很宽（主题间距的 45 倍），条目名只有两三个字时右边空出一大块：收窄。
+	Panel: func(p ui.Element) {
+		p.MinWidth(0).Padding(4).Radius(10).Background(colMenu).Border(1, colMenuBorder).
+			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.5))
+	},
+	Item: func(row ui.Element) { row.Padding(6, 10).Radius(6) },
 }

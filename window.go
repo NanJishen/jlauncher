@@ -114,6 +114,7 @@ func (a *launcher) resetSearch() {
 	a.query, a.results, a.sel = "", nil, 0
 	a.gridSel, a.subSel, a.openMenu = -1, -1, nil
 	a.searchOpen, a.focusSearch = false, false
+	a.prompt = nil // 收回 / 切换分类时放弃还没确认的输入
 	a.session++
 }
 

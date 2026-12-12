@@ -50,7 +50,9 @@ type launcher struct {
 	subSel   int   // 子菜单中键盘选中的项（-1 表示没有）
 	openMenu *Item // 当前展开的子菜单（同一时间只开一个）
 
-	searchOpen  bool // 搜索框是否显示（平时隐藏，Ctrl+F 才出现）
+	prompt      *promptState // 正在显示的输入浮层（重命名、设参数等）；nil 表示没有
+	promptSeq   int          // 输入浮层的序号，用作输入框的 key
+	searchOpen  bool         // 搜索框是否显示（平时隐藏，Ctrl+F 才出现）
 	focusSearch bool // 下一帧让搜索框获得焦点
 	session     int  // 每次重置时 +1，换掉搜索框的 key 让它重建
 	query       string

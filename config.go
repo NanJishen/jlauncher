@@ -83,8 +83,8 @@ type Item struct {
 	Items []*Item `json:"items"`
 }
 
-// IsMenu 只要有子项就是子菜单，不要求 type 写成 "menu"。
-func (it *Item) IsMenu() bool { return len(it.Items) > 0 }
+// IsMenu 有子项就是子菜单，不要求 type 写成 "menu"；type 为 "menu" 时即使还没有子项也是（空菜单）。
+func (it *Item) IsMenu() bool { return it.Type == "menu" || len(it.Items) > 0 }
 
 func loadConfig(path string) (*Config, error) {
 	data, err := os.ReadFile(path)

@@ -177,3 +177,18 @@ func TestMoveTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestIsMenu(t *testing.T) {
+	if (&Item{}).IsMenu() {
+		t.Error("普通条目不是菜单")
+	}
+	if !(&Item{Items: []*Item{{Name: "a"}}}).IsMenu() {
+		t.Error("有子项的条目是菜单")
+	}
+	if !(&Item{Type: "menu"}).IsMenu() {
+		t.Error("type 为 menu 的空菜单也是菜单")
+	}
+	if got := menuCols(&Item{Type: "menu"}); got != 1 {
+		t.Errorf("空菜单的列数 = %d, want 1", got)
+	}
+}

@@ -162,7 +162,7 @@ func stepGrid(sel, n, cols int, key ui.Key) int {
 // menuCols 子菜单的列数（最多 4 列）。
 func menuCols(it *Item) int {
 	if n := len(it.Items); n < 4 {
-		return n
+		return max(n, 1) // 空菜单也占一格的宽度，用来显示提示
 	}
 	return 4
 }
