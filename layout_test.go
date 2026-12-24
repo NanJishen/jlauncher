@@ -192,3 +192,21 @@ func TestIsMenu(t *testing.T) {
 		t.Errorf("空菜单的列数 = %d, want 1", got)
 	}
 }
+
+func TestParseGridSize(t *testing.T) {
+	cases := []struct {
+		in         string
+		rows, cols int
+		ok         bool
+	}{
+		{"4×7", 4, 7, true}, {"4x7", 4, 7, true}, {"4 * 7", 4, 7, true}, {"10,12", 10, 12, true},
+		{"0×7", 0, 0, false}, {"4×13", 0, 0, false}, {"11×7", 0, 0, false},
+		{"4", 0, 0, false}, {"a×b", 0, 0, false}, {"4×7×2", 0, 0, false}, {"", 0, 0, false},
+	}
+	for _, c := range cases {
+		rows, cols, ok := parseGridSize(c.in)
+		if ok != c.ok || (ok && (rows != c.rows || cols != c.cols)) {
+			t.Errorf("parseGridSize(%q) = %d, %d, %v", c.in, rows, cols, ok)
+		}
+	}
+}

@@ -198,9 +198,21 @@ func insertAfter(items []json.RawMessage, after int, afterName string, raw json.
 
 // fieldSet 是对条目的一个字段的修改：设置为字符串 Val，或（Del 为 true 时）删掉这个字段。
 type fieldSet struct {
-	Key string
-	Val string
-	Del bool
+	Key   string
+	Val   string
+	Del   bool
+	After string // 字段原本不存在时，插在这个字段后面（如 icon 放在 name 下一行）；空表示追加在最后
+}
+
+// apply 把字段修改应用到对象上。
+func (o *jsonObj) apply(fields []fieldSet) {
+	for _, f := range fields {
+		if f.Del {
+			o.del(f.Key)
+		} else {
+			o.setAfter(f.Key, jsonString(f.Val), f.After)
+		}
+	}
 }
 
 // setRec 记录一次修改条目的字段（重命名、改图标、设参数、快捷键）。
@@ -222,15 +234,91 @@ func saveSet(path string, r setRec) error {
 		if err != nil {
 			return nil, fmt.Errorf("解析条目失败：%v", err)
 		}
-		for _, f := range r.Fields {
-			if f.Del {
-				obj.del(f.Key)
-			} else {
-				obj.set(f.Key, jsonString(f.Val))
-			}
-		}
+		obj.apply(r.Fields)
 		items[i] = obj.marshal()
 		return items, nil
+	})
+}
+
+// catSetRec 记录一次修改分类的字段（重命名、改图标）。
+type catSetRec struct {
+	Index  int
+	Name   string // 修改前的名称，用来核对配置没被改动
+	Fields []fieldSet
+}
+
+// saveSetCategory 把分类的字段修改写回 config.json。
+func saveSetCategory(path string, r catSetRec) error {
+	return editCategories(path, func(cats []json.RawMessage) ([]json.RawMessage, error) {
+		i := nthNonNull(cats, r.Index)
+		if i < 0 || rawName(cats[i]) != r.Name {
+			return nil, errConfigChanged
+		}
+		obj, err := parseObj(cats[i])
+		if err != nil {
+			return nil, fmt.Errorf("解析分类失败：%v", err)
+		}
+		obj.apply(r.Fields)
+		cats[i] = obj.marshal()
+		return cats, nil
+	})
+}
+
+// catMoveRec 记录一次交换两个相邻分类。
+type catMoveRec struct {
+	From, To         int
+	FromName, ToName string
+}
+
+// saveMoveCategory 把分类的交换写回 config.json。
+func saveMoveCategory(path string, r catMoveRec) error {
+	return editCategories(path, func(cats []json.RawMessage) ([]json.RawMessage, error) {
+		fi, ti := nthNonNull(cats, r.From), nthNonNull(cats, r.To)
+		if fi < 0 || ti < 0 || rawName(cats[fi]) != r.FromName || rawName(cats[ti]) != r.ToName {
+			return nil, errConfigChanged
+		}
+		cats[fi], cats[ti] = cats[ti], cats[fi]
+		return cats, nil
+	})
+}
+
+// saveDeleteCategory 把分类的删除写回 config.json。
+func saveDeleteCategory(path string, index int, name string) error {
+	return editCategories(path, func(cats []json.RawMessage) ([]json.RawMessage, error) {
+		i := nthNonNull(cats, index)
+		if i < 0 || rawName(cats[i]) != name {
+			return nil, errConfigChanged
+		}
+		return append(cats[:i], cats[i+1:]...), nil
+	})
+}
+
+// winField 是对 window 对象的一个字段的修改：设置为 Raw（已编码的 JSON 值），或（Del 为 true 时）删掉。
+type winField struct {
+	Key string
+	Raw json.RawMessage
+	Del bool
+}
+
+// saveWindow 把窗口设置写回 config.json 的 window 对象；其余字段原样保留。
+func saveWindow(path string, fields []winField) error {
+	return editRoot(path, func(root *jsonObj) error {
+		win := &jsonObj{vals: map[string]json.RawMessage{}}
+		if raw := root.vals["window"]; len(bytes.TrimSpace(raw)) > 0 && strings.TrimSpace(string(raw)) != "null" {
+			var err error
+			if win, err = parseObj(raw); err != nil {
+				return fmt.Errorf("解析 window 失败：%v", err)
+			}
+		}
+		for _, f := range fields {
+			if f.Del {
+				win.del(f.Key)
+			} else {
+				win.set(f.Key, f.Raw)
+			}
+		}
+		root.set("window", win.marshal())
+		return nil
 	})
 }
 
@@ -329,6 +417,24 @@ func (o *jsonObj) marshal() []byte {
 func (o *jsonObj) set(key string, raw json.RawMessage) {
 	if _, ok := o.vals[key]; !ok {
 		o.keys = append(o.keys, key)
+	}
+	o.vals[key] = raw
+}
+
+// setAfter 设置字段的值：字段已存在就原位替换；不存在就插在 after 字段的后面
+// （after 也不存在时追加在最后）。
+func (o *jsonObj) setAfter(key string, raw json.RawMessage, after string) {
+	if _, ok := o.vals[key]; !ok {
+		pos := len(o.keys)
+		for i, k := range o.keys {
+			if k == after {
+				pos = i + 1
+				break
+			}
+		}
+		o.keys = append(o.keys, "")
+		copy(o.keys[pos+1:], o.keys[pos:])
+		o.keys[pos] = key
 	}
 	o.vals[key] = raw
 }

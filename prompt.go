@@ -15,7 +15,8 @@ type promptState struct {
 	err      string                  // 校验失败的提示
 	validate func(string) string     // 返回错误提示；空串表示通过
 	onOK     func(string)            // 确认后调用（已校验）
-	browse   func(set func(string)) // 可选：“浏览…”按钮；选好后调用 set 填入输入框
+	tryOK    func(string) string     // 可选：代替 onOK，返回非空串表示失败（输入浮层保持打开并显示它）
+	browse   func(set func(string)) // 可选：“浏览”按钮；选好后调用 set 填入输入框
 	focus    bool                    // 第一帧让输入框获得焦点
 	id       int                     // 输入框的 key，每次打开不同，避免沿用上一次的编辑状态
 }
@@ -39,6 +40,14 @@ func (a *launcher) confirmPrompt() {
 				p.err = msg
 				return
 			}
+		}
+		if p.tryOK != nil {
+			if msg := p.tryOK(p.value); msg != "" {
+				p.err = msg
+				return
+			}
+			a.prompt = nil
+			return
 		}
 		a.prompt = nil
 		p.onOK(p.value)
@@ -119,7 +128,7 @@ func (a *launcher) promptOverlay(c *ui.Context) {
 
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			if p.browse != nil {
-				if a.promptButton(c, "浏览…", false) {
+				if a.promptButton(c, "浏览", false) {
 					p.browse(func(v string) { p.value, p.err, p.id, p.focus = v, "", a.nextPromptID(), true })
 				}
 			}

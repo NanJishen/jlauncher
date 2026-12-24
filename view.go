@@ -1,10 +1,6 @@
 package main
 
-import (
-	"strings"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 // headerH 分类栏占用的高度（含它与内容之间的间距）；分类栏隐藏时为 0。
 func (a *launcher) headerH() int {
@@ -83,7 +79,7 @@ func (a *launcher) view(c *ui.Context) {
 	if c.Shortcut(ui.Alt, ui.KeyEnter) { // Alt+Enter：打开所在目录（activate 内部会对重复触发去重）
 		a.activate(true)
 	}
-	if !c.FocusTakesText() {
+	if !c.FocusTakesText() && !a.settingsOpen { // 设置面板打开时不响应这些快捷键
 		if c.Shortcut(ui.Ctrl, ui.KeyF) { // Ctrl+F：显示搜索框并聚焦（平时搜索框是隐藏的）
 			a.openSearch()
 		}
@@ -142,7 +138,7 @@ func (a *launcher) view(c *ui.Context) {
 			if len(items) == 0 { // 空分类：提示，并可以在空白处右键新建
 				empty := ui.Column(c).Height(float32(a.contentH)).Center().Gap(4)
 				empty.PopoverMenu(func(m *ui.Menu) {
-					a.newMenu(m, slot{cols: a.cfg.Window.Columns}, nil)
+					a.newMenu(m, a.tab, slot{cols: a.cfg.Window.Columns}, nil)
 				}, ctxMenuOpts)
 				empty.Children(func() {
 					ui.Text(c, "这个分类还是空的").FontSize(13).TextColor(colMuted)
@@ -168,8 +164,11 @@ func (a *launcher) view(c *ui.Context) {
 		if a.openMenu != nil && !searching {
 			a.submenuOverlay(c) // 画在最后，盖在网格上面
 		}
+		if a.settingsOpen {
+			a.settingsOverlay(c) // 设置面板
+		}
 		if a.prompt != nil {
-			a.promptOverlay(c) // 输入浮层盖在最上面
+			a.promptOverlay(c) // 输入浮层盖在最上面（设置面板里改文字 / 数字也用它）
 		}
 	})
 }
@@ -232,7 +231,7 @@ func (a *launcher) submenuOverlay(c *ui.Context) {
 		if len(it.Items) == 0 {
 			empty := ui.Column(c).Size(float32(tileW), float32(tileH)).Center().Gap(2)
 			empty.PopoverMenu(func(m *ui.Menu) { // 空菜单：在这里右键新建子项
-				a.newMenu(m, slot{cols: mc, menu: it}, nil)
+				a.newMenu(m, a.tab, slot{cols: mc, menu: it}, nil)
 			}, ctxMenuOpts)
 			empty.Children(func() {
 				ui.Text(c, "空菜单").FontSize(12).TextColor(colMuted)
@@ -256,6 +255,7 @@ func (a *launcher) header(c *ui.Context) {
 			for i, cat := range a.cfg.Categories {
 				draw := a.catIcons[cat]
 				t := tabs.Tab(i).Radius(16)
+				t.PopoverMenu(func(m *ui.Menu) { a.catMenu(m, i) }, ctxMenuOpts) // 右键分类标签
 				if draw != nil {
 					t.Padding(8, tabPadH) // 图标标签：18px 图标，高度与文字标签接近
 				} else {
@@ -319,10 +319,6 @@ func (a *launcher) resultList(c *ui.Context) {
 	if len(a.results) == 0 {
 		ui.Column(c).Height(float32(a.contentH)).Center().Children(func() {
 			ui.Text(c, "没有找到匹配的项目").FontSize(13).TextColor(colMuted)
-			if a.cfg.EverythingOn() && strings.TrimSpace(a.query) != "" {
-				ui.Box(c).Height(6)
-				ui.Text(c, "按回车用 Everything 搜索").FontSize(12).TextColor(colOrange)
-			}
 		})
 		return
 	}
@@ -371,7 +367,7 @@ func (a *launcher) itemButton(c *ui.Context, it *Item, selected bool, s slot) {
 		if m.Item("定位").Disabled(!canOpenDir(it)).Chosen() {
 			a.openDir(it) // 同 Alt+点击：打开目录并收回启动器
 		}
-		a.newMenu(m, s, it) // 新建：程序 / 目录 / 菜单 / 分类，添加到该条目右侧；写回 config.json
+		a.newMenu(m, a.tab, s, it) // 新建：程序 / 目录 / 菜单 / 分类，添加到该条目右侧；写回 config.json
 		// 移动：往上 / 下 / 左 / 右移动条目（与邻居交换位置），到头的方向置灰；顺序会写回 config.json
 		m.Submenu("移动", func(sm *ui.Menu) {
 			for _, d := range moveDirs {

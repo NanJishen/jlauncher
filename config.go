@@ -14,18 +14,8 @@ import (
 type Config struct {
 	Window WindowConfig `json:"window"`
 
-	// 搜索没有本地匹配时，回车把搜索词交给本机常驻的 Everything 搜索；不写默认关闭
-	Everything *bool `json:"everything"`
-
-	// 可选：Everything.exe 的路径（支持环境变量）。不填时自动查找：
-	// 正在运行的 Everything 进程 → 常见安装目录
-	EverythingPath string `json:"everythingPath"`
-
 	Categories []*Category `json:"categories"`
 }
-
-// EverythingOn 是否启用“调用 Everything 搜索”，默认关闭。
-func (c *Config) EverythingOn() bool { return c.Everything != nil && *c.Everything }
 
 type WindowConfig struct {
 	Columns int `json:"columns"`
@@ -33,7 +23,6 @@ type WindowConfig struct {
 	Rows     int    `json:"rows"`
 	Hotkey   string `json:"hotkey"`
 	TrayIcon string `json:"trayIcon"`
-	AutoHide *bool  `json:"autoHide"` // 点击其他地方时自动收回；不写默认开启
 
 	// 双击桌面空白处时，让启动器的左上角出现在鼠标位置；不写默认开启
 	DesktopDoubleClick *bool `json:"desktopDoubleClick"`
@@ -63,9 +52,6 @@ func (w WindowConfig) ShowCategoriesOn() bool { return w.ShowCategories == nil |
 
 // IconCacheOn 是否启用图标磁盘缓存，默认开启。
 func (w WindowConfig) IconCacheOn() bool { return w.IconCache == nil || *w.IconCache }
-
-// AutoHideOn 是否在失去焦点（点击其他地方）时自动隐藏，默认开启。
-func (w WindowConfig) AutoHideOn() bool { return w.AutoHide == nil || *w.AutoHide }
 
 type Category struct {
 	Name  string  `json:"name"`
@@ -116,7 +102,6 @@ func loadConfig(path string) (*Config, error) {
 
 	// 展开 %USERPROFILE%、%APPDATA% 等环境变量，让配置不依赖用户名和机器
 	cfg.Window.TrayIcon = fixUNC(expandEnv(cfg.Window.TrayIcon))
-	cfg.EverythingPath = fixUNC(expandEnv(cfg.EverythingPath))
 	for _, c := range cfg.Categories {
 		walkItems(c.Items, func(it *Item) {
 			it.Path = fixUNC(expandEnv(it.Path))

@@ -6,7 +6,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,6 +39,12 @@ func (a *launcher) buildKeyMap() {
 // rootInput 是焦点元素（见 view 里的 catcher）的输入处理：
 // 键入的字符和功能键触发启动项快捷键，回车、方向键操作选择；其余（滚轮等）交给 wheel。
 func (a *launcher) rootInput(ev ui.InputEvent) bool {
+	if a.settingsOpen { // 设置面板打开时：Esc 关闭它，其余按键都不往下传（不触发快捷键、不动选择）
+		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+			a.settingsOpen = false
+		}
+		return ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputText
+	}
 	switch {
 	case ev.Kind == ui.InputText: // 键入的字符
 		if ev.Text == "/" && !a.searching() {
@@ -195,7 +200,7 @@ func (a *launcher) activate(openDir bool) bool {
 		if openDir {
 			return false
 		}
-		return a.everythingFallback() // 搜索没有本地匹配：回车交给 Everything（配置开启时）
+		return false
 	}
 	if openDir {
 		// Alt+Enter 可能同时从输入框和窗口快捷键两条路径到达，300ms 内只处理一次
@@ -220,31 +225,6 @@ func (a *launcher) openSearch() {
 	a.session++
 }
 
-// everythingFallback 在“正在搜索但没有本地匹配”时，如果配置开启了 everything，
-// 就把搜索词交给本机常驻的 Everything（弹它的结果窗口）并收回启动器。
-// 返回 true 表示这次回车已被接管。
-func (a *launcher) everythingFallback() bool {
-	q := strings.TrimSpace(a.query)
-	if !a.cfg.EverythingOn() || !a.searching() || q == "" {
-		return false
-	}
-	exe := findEverythingExe(a.cfg.EverythingPath)
-	if exe == "" {
-		go mygo.Dialog.Error("极限启动器", // 对话框会阻塞，不能占着主线程
-			"没有找到 Everything。\n请确认 Everything 1.5 已安装并常驻，或在配置里用 everythingPath 指定它的 exe 路径。")
-		return true
-	}
-	// Everything 1.5 的 -search* 会把后续整段命令行当作字面搜索词，
-	// 不需要再给搜索词套引号，也不会因空格、引号等字符破坏参数边界。
-	// 注意：-search* 是 Everything 1.5 功能，本项目的此调用方式面向 1.5。
-	if err := startRaw(exe, `-search* `+q, ""); err != nil {
-		go mygo.Dialog.Error("极限启动器", "调用 Everything 失败："+err.Error())
-		return true
-	}
-	a.hide()
-	return true
-}
-
 // ---------------------------------------------------------------
 // 鼠标滚轮 / 功能键 / 点击
 // ---------------------------------------------------------------
@@ -252,7 +232,9 @@ func (a *launcher) everythingFallback() bool {
 // wheel 滚轮切换分类（搜索时不切换）；短时间内的连续滚动只算一次，避免触摸板一滑翻过好几个分类。
 func (a *launcher) wheel(ev ui.InputEvent) bool {
 	n := len(a.cfg.Categories)
-	if ev.Kind != ui.InputScroll || ev.DY == 0 || n < 2 || a.searching() {
+	// 设置面板 / 输入浮层打开时滚轮留给它们（设置列表要滚动），不切换分类——
+	// 切换分类会把设置面板一起关掉
+	if ev.Kind != ui.InputScroll || ev.DY == 0 || n < 2 || a.searching() || a.settingsOpen || a.prompt != nil {
 		return false
 	}
 	if time.Since(a.lastWheel) < 120*time.Millisecond {

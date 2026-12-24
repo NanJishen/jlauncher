@@ -114,7 +114,7 @@ func (a *launcher) resetSearch() {
 	a.query, a.results, a.sel = "", nil, 0
 	a.gridSel, a.subSel, a.openMenu = -1, -1, nil
 	a.searchOpen, a.focusSearch = false, false
-	a.prompt = nil // 收回 / 切换分类时放弃还没确认的输入
+	a.prompt, a.settingsOpen = nil, false // 收回 / 切换分类时放弃还没确认的输入，并关掉设置面板
 	a.session++
 }
 
@@ -143,7 +143,7 @@ func (a *launcher) trayMenu() *mygo.Menu {
 		{Label: "显示", Click: func(*mygo.MenuItem, *mygo.Window) { a.show() }},
 		// Relaunch：退出后用相同的参数再次启动；单实例锁会让新实例等旧实例退出后再运行
 		{Label: "重启", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Relaunch() }},
-		{Label: "配置", Click: func(*mygo.MenuItem, *mygo.Window) { a.openConfig() }},
+		{Label: "配置", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
 		{Label: "刷新", Click: func(*mygo.MenuItem, *mygo.Window) { a.refreshIcons() }},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit, Label: "退出"},
@@ -190,7 +190,7 @@ func (a *launcher) registerHotkey() {
 	}
 }
 
-// openConfig 用系统默认的程序打开配置文件（托盘菜单“配置”）。
+// openConfig 用系统默认的程序打开配置文件（设置面板里的“打开配置文件”）。
 func (a *launcher) openConfig() {
 	go func() { // 打开失败要弹对话框，不能占着主线程
 		if err := shellExecute(a.cfgPath, "", ""); err != nil {

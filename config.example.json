@@ -3,14 +3,11 @@
     "columns": 7,
     "rows": 4,
     "hotkey": "Alt+F12",
-    "autoHide": true,
     "desktopDoubleClick": true,
     "iconCache": true,
     "showCategories": true,
     "independentLaunch": true
   },
-  "everything": false,
-  "everythingPath": "",
   "categories": [
     {
       "name": "首页",

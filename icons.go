@@ -300,20 +300,36 @@ func (a *launcher) refreshIcons() {
 	a.pending = map[string]bool{}
 }
 
+// parseCategoryIcon 解析分类的 SVG 图标，返回绘制函数；SVG 无效返回 nil（该分类退回显示文字）。
+func parseCategoryIcon(src string) (draw func(*ui.Context)) {
+	if strings.TrimSpace(src) == "" {
+		return nil
+	}
+	defer func() {
+		if recover() != nil { // MustParseSVG 遇到无效的 SVG 会 panic
+			draw = nil
+		}
+	}()
+	svg := ui.MustParseSVG([]byte(src))
+	return func(c *ui.Context) {
+		ui.Icon(c, svg).Size(18, 18).TextColor(tabIconColor)
+	}
+}
+
 // loadCategoryIcons 解析配置里每个分类的 SVG 图标。解析失败时该分类退回显示文字。
 func (a *launcher) loadCategoryIcons() {
 	a.catIcons = map[*Category]func(*ui.Context){}
 	for _, cat := range a.cfg.Categories {
-		if strings.TrimSpace(cat.Icon) == "" {
-			continue
-		}
-		func() {
-			defer func() { _ = recover() }() // SVG 无效：该分类退回显示文字
-			svg := ui.MustParseSVG([]byte(cat.Icon))
-			a.catIcons[cat] = func(c *ui.Context) {
-				ui.Icon(c, svg).Size(18, 18).TextColor(tabIconColor)
-			}
-		}()
+		a.loadCategoryIcon(cat)
+	}
+}
+
+// loadCategoryIcon 重新解析一个分类的图标（改图标后用）；没有图标或无效时清掉旧的。
+func (a *launcher) loadCategoryIcon(cat *Category) {
+	if draw := parseCategoryIcon(cat.Icon); draw != nil {
+		a.catIcons[cat] = draw
+	} else {
+		delete(a.catIcons, cat)
 	}
 }
 

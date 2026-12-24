@@ -50,6 +50,8 @@ type launcher struct {
 	subSel   int   // 子菜单中键盘选中的项（-1 表示没有）
 	openMenu *Item // 当前展开的子菜单（同一时间只开一个）
 
+	modal        atomic.Int32 // >0：正在显示系统对话框（选文件、确认删除），此时不要因为失焦自动收回
+	settingsOpen bool         // 设置面板（托盘菜单“配置”）是否打开
 	prompt      *promptState // 正在显示的输入浮层（重命名、设参数等）；nil 表示没有
 	promptSeq   int          // 输入浮层的序号，用作输入框的 key
 	searchOpen  bool         // 搜索框是否显示（平时隐藏，Ctrl+F 才出现）
@@ -180,16 +182,18 @@ func (a *launcher) createWindow() {
 
 	// 点击其他地方（窗口失去焦点）时自动收回。
 	// 子菜单画在窗口内部（见 submenuOverlay），不会产生抢焦点的浮出窗口，所以失焦就是真的离开了。
-	if a.cfg.Window.AutoHideOn() {
-		a.panel.OnBlur(func() {
-			// 用自己维护的 shown 去重：hide() 会先把它置为 false，
-			// 即使 Hide() 又引发失焦事件，也不会再次进入 hide()，避免“隐藏→失焦→隐藏”的循环。
-			if a.shown.Load() {
-				a.hide()
-			}
-		})
-	}
+	// 失去焦点就收回（系统对话框打开期间例外）。
+	a.panel.OnBlur(func() {
+		// 用自己维护的 shown 去重：hide() 会先把它置为 false，
+		// 即使 Hide() 又引发失焦事件，也不会再次进入 hide()，避免“隐藏→失焦→隐藏”的循环。
+		if a.shown.Load() && a.autoHideNow() {
+			a.hide()
+		}
+	})
 }
+
+// autoHideNow 此刻是否应该自动收回：点击其他地方 / 失去焦点总是收回，只有系统对话框开着时例外。
+func (a *launcher) autoHideNow() bool { return a.modal.Load() == 0 }
 
 // startMouseListeners 启动全局鼠标监听（Windows 低级鼠标钩子，按需安装，见 desktop_windows.go）：
 //   - 双击桌面空白处：让启动器的左上角出现在鼠标位置（window.desktopDoubleClick 可关闭）
@@ -200,14 +204,13 @@ func (a *launcher) startMouseListeners() {
 	if a.cfg.Window.DesktopDoubleClickOn() {
 		handlers.OnDesktopDoubleClick = func() { a.panel.Update(a.showAtCursor) }
 	}
-	if a.cfg.Window.AutoHideOn() {
-		handlers.OnOutsideClick = func() {
-			a.panel.Update(func() {
-				if a.shown.Load() {
-					a.hide()
-				}
-			})
-		}
+	// 外部点击的钩子只在启动器显示时才安装；点到启动器以外的地方就收回（系统对话框打开期间例外）
+	handlers.OnOutsideClick = func() {
+		a.panel.Update(func() {
+			if a.shown.Load() && a.autoHideNow() {
+				a.hide()
+			}
+		})
 	}
 	a.refreshHook = startMouseHooks(handlers)
 }
